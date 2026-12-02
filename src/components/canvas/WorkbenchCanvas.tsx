@@ -118,6 +118,7 @@ export const WorkbenchCanvas: React.FC = () => {
   const instruments = useWorkbenchStore((s) => s.instruments);
   const cables = useWorkbenchStore((s) => s.cables);
   const pendingCable = useWorkbenchStore((s) => s.pendingCable);
+  const placingComponentDraft = useWorkbenchStore((s) => s.placingComponentDraft);
   const latestFrame = useWorkbenchStore((s) => s.latestFrame);
 
   const panBy = useWorkbenchStore((s) => s.panBy);
@@ -129,6 +130,7 @@ export const WorkbenchCanvas: React.FC = () => {
   const completeCable = useWorkbenchStore((s) => s.completeCable);
   const cancelPendingCable = useWorkbenchStore((s) => s.cancelPendingCable);
   const cancelRepinComponent = useWorkbenchStore((s) => s.cancelRepinComponent);
+  const cancelPlacingComponent = useWorkbenchStore((s) => s.cancelPlacingComponent);
   const undoCable = useWorkbenchStore((s) => s.undoCable);
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -159,6 +161,7 @@ export const WorkbenchCanvas: React.FC = () => {
       if (e.key === 'Escape') {
         cancelPendingCable();
         cancelRepinComponent();
+        cancelPlacingComponent();
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         const tag = (e.target as HTMLElement | null)?.tagName;
         if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
@@ -181,7 +184,7 @@ export const WorkbenchCanvas: React.FC = () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [cancelPendingCable, cancelRepinComponent, undoCable]);
+  }, [cancelPendingCable, cancelRepinComponent, cancelPlacingComponent, undoCable]);
 
   const clientToWorld = (clientX: number, clientY: number) => {
     const rect = containerRef.current?.getBoundingClientRect();
@@ -195,6 +198,7 @@ export const WorkbenchCanvas: React.FC = () => {
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button === 2) {
       cancelPendingCable();
+      cancelPlacingComponent();
       return;
     }
     if (e.button === 0 || e.button === 1) {
@@ -273,9 +277,10 @@ export const WorkbenchCanvas: React.FC = () => {
       onPointerCancel={handleCanvasPointerUp}
       onWheel={handleWheel}
       onContextMenu={(e) => {
-        if (pendingCable) {
+        if (pendingCable || placingComponentDraft) {
           e.preventDefault();
           cancelPendingCable();
+          cancelPlacingComponent();
         }
       }}
       className={`relative flex-1 overflow-hidden bg-canvas select-none ${

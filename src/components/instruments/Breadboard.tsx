@@ -10,10 +10,13 @@ import {
   breadboardRailPos,
   getBreadboardBusId,
   getEquipmentPlugin,
+  getPassiveComponentPlugin,
   resolvePortDescriptor,
+  type PassiveComponentTypeId,
 } from '../../registry/equipmentRegistry';
 import {
   type PlacedPassiveComponent,
+  type PlacingComponentDraft,
   useWorkbenchStore,
 } from '../../store/workbenchStore';
 import { parseEngineeringValue } from '../controls/knobMath';
@@ -92,10 +95,111 @@ const QUICK_SPAWN_CHIPS: Array<{
 function getCompParamKey(
   typeId: PlacedPassiveComponent['typeId'],
 ): 'resistance' | 'capacitance' | 'inductance' {
+  const meta = getPassiveComponentPlugin(typeId)?.passiveMeta;
+  if (meta) return meta.paramKey;
   if (typeId === 'resistor') return 'resistance';
   if (typeId === 'capacitor') return 'capacitance';
   return 'inductance';
 }
+
+function formatHoleShort(portId: string): string {
+  return resolvePortDescriptor('breadboard', portId)?.label ?? portId.replace('bb-', '');
+}
+
+function renderPassiveBodyGraphic(
+  typeId: PassiveComponentTypeId,
+  nominalVal: number,
+  dist: number,
+) {
+  if (typeId === 'resistor') {
+    const [b1, b2, b3, b4] = computeResistor4Bands(nominalVal);
+    const bw = Math.max(22, Math.min(34, dist * 0.65));
+    return (
+      <>
+        <rect
+          x={-bw * 0.5}
+          y={-5}
+          width={bw}
+          height={10}
+          rx={3.5}
+          fill="#E6D3A7"
+          stroke="#9C8454"
+          strokeWidth={0.9}
+        />
+        <rect x={-bw * 0.34} y={-5} width={2.6} height={10} fill={b1.hex} />
+        <rect x={-bw * 0.14} y={-5} width={2.6} height={10} fill={b2.hex} />
+        <rect x={bw * 0.06} y={-5} width={2.6} height={10} fill={b3.hex} />
+        <rect x={bw * 0.28} y={-5} width={2.2} height={10} fill={b4.hex} />
+      </>
+    );
+  }
+  if (typeId === 'capacitor') {
+    return nominalVal < 0.5e-6 ? (
+      <>
+        <ellipse cx={0} cy={0} rx={7} ry={6.5} fill="#D97706" stroke="#92400E" strokeWidth={0.9} />
+        <line x1={-3} y1={0} x2={3} y2={0} stroke="#FEF3C7" strokeWidth={0.9} />
+      </>
+    ) : (
+      <>
+        <rect x={-9} y={-6} width={18} height={12} rx={2.5} fill="#2E2C3B" stroke="#71717A" strokeWidth={0.9} />
+        <rect x={4} y={-6} width={3} height={12} fill="#CBD5E1" />
+      </>
+    );
+  }
+  return (
+    <>
+      <rect x={-13} y={-6} width={26} height={12} rx={3} fill="#3F3F46" stroke="#18181B" strokeWidth={0.9} />
+      <line x1={-8} y1={-5.5} x2={-8} y2={5.5} stroke="#D97706" strokeWidth={2.2} />
+      <line x1={-3} y1={-5.5} x2={-3} y2={5.5} stroke="#F59E0B" strokeWidth={2.2} />
+      <line x1={2} y1={-5.5} x2={2} y2={5.5} stroke="#D97706" strokeWidth={2.2} />
+      <line x1={7} y1={-5.5} x2={7} y2={5.5} stroke="#F59E0B" strokeWidth={2.2} />
+    </>
+  );
+}
+
+export interface BreadboardPlacementBannerProps {
+  draft: PlacingComponentDraft;
+  hoveredSameBus?: boolean;
+  onCancel: () => void;
+}
+
+export const BreadboardPlacementBanner: React.FC<BreadboardPlacementBannerProps> = ({
+  draft,
+  hoveredSameBus = false,
+  onCancel,
+}) => (
+  <div
+    data-testid="breadboard-placement-banner"
+    className="flex w-full items-center justify-between gap-2 text-[10px]"
+  >
+    <div className="flex min-w-0 items-center gap-1.5 truncate">
+      <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-scope-ch2" />
+      <span className="truncate font-semibold text-scope-ch2">
+        Placing {formatPassiveLabel(draft.typeId, draft.value)}{' '}
+        {getPassiveComponentPlugin(draft.typeId)?.displayName ?? draft.typeId}:{' '}
+        {draft.pinA
+          ? `Pin A (${formatHoleShort(draft.pinA)}) → Click Pin B hole`
+          : 'Click Pin A hole on BB-830'}
+      </span>
+      {hoveredSameBus && (
+        <span className="shrink-0 rounded bg-status-warning/20 px-1 py-0.5 text-[9px] font-semibold text-status-warning">
+          same strip
+        </span>
+      )}
+    </div>
+    <button
+      type="button"
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        onCancel();
+      }}
+      className="shrink-0 rounded border border-structural bg-chassis px-2 py-0.5 text-[10px] text-textPrimary hover:border-status-danger"
+    >
+      Cancel (Esc)
+    </button>
+  </div>
+);
 
 export const Breadboard: React.FC<{ instanceId: string }> = ({ instanceId }) => {
   const inst = useWorkbenchStore((s) => s.instruments.find((i) => i.id === instanceId));
@@ -109,6 +213,7 @@ export const Breadboard: React.FC<{ instanceId: string }> = ({ instanceId }) => 
   const selectedComponentId = useWorkbenchStore((s) => s.selectedComponentId);
   const repinningComponentId = useWorkbenchStore((s) => s.repinningComponentId);
   const repinFirstHole = useWorkbenchStore((s) => s.repinFirstHole);
+  const placingComponentDraft = useWorkbenchStore((s) => s.placingComponentDraft);
 
   const startCable = useWorkbenchStore((s) => s.startCable);
   const completeCable = useWorkbenchStore((s) => s.completeCable);
@@ -119,6 +224,8 @@ export const Breadboard: React.FC<{ instanceId: string }> = ({ instanceId }) => 
   const startRepinComponent = useWorkbenchStore((s) => s.startRepinComponent);
   const selectRepinHole = useWorkbenchStore((s) => s.selectRepinHole);
   const cancelRepinComponent = useWorkbenchStore((s) => s.cancelRepinComponent);
+  const selectPlacementHole = useWorkbenchStore((s) => s.selectPlacementHole);
+  const cancelPlacingComponent = useWorkbenchStore((s) => s.cancelPlacingComponent);
   const snapDmmProbesToComponent = useWorkbenchStore((s) => s.snapDmmProbesToComponent);
 
   const [hoveredHole, setHoveredHole] = useState<BreadboardHole | null>(null);
@@ -148,6 +255,10 @@ export const Breadboard: React.FC<{ instanceId: string }> = ({ instanceId }) => 
 
   const handleHoleClick = (e: React.MouseEvent, hole: BreadboardHole) => {
     e.stopPropagation();
+    if (placingComponentDraft) {
+      selectPlacementHole(hole.portId, instanceId);
+      return;
+    }
     if (repinningComponentId) {
       selectRepinHole(hole.portId);
       return;
@@ -194,13 +305,17 @@ export const Breadboard: React.FC<{ instanceId: string }> = ({ instanceId }) => 
     const nominalVal = comp.state[paramKey] ?? 0;
     const labelText = `${comp.id} ${formatPassiveLabel(comp.typeId, nominalVal)}`;
 
+    const isPickingHoles = Boolean(placingComponentDraft || repinningComponentId);
+
     return (
       <g
         key={comp.id}
-        className="cursor-pointer"
+        data-component-id={comp.id}
+        className={isPickingHoles ? 'pointer-events-none opacity-80' : 'cursor-pointer'}
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => {
           e.stopPropagation();
+          if (isPickingHoles) return;
           setSelectedComponentId(isSelected ? null : comp.id);
         }}
       >
@@ -224,51 +339,7 @@ export const Breadboard: React.FC<{ instanceId: string }> = ({ instanceId }) => 
             />
           )}
 
-          {comp.typeId === 'resistor' && (() => {
-            const [b1, b2, b3, b4] = computeResistor4Bands(nominalVal);
-            const bw = Math.max(22, Math.min(34, dist * 0.65));
-            return (
-              <>
-                <rect
-                  x={-bw * 0.5}
-                  y={-5}
-                  width={bw}
-                  height={10}
-                  rx={3.5}
-                  fill="#E6D3A7"
-                  stroke="#9C8454"
-                  strokeWidth={0.9}
-                />
-                <rect x={-bw * 0.34} y={-5} width={2.6} height={10} fill={b1.hex} />
-                <rect x={-bw * 0.14} y={-5} width={2.6} height={10} fill={b2.hex} />
-                <rect x={bw * 0.06} y={-5} width={2.6} height={10} fill={b3.hex} />
-                <rect x={bw * 0.28} y={-5} width={2.2} height={10} fill={b4.hex} />
-              </>
-            );
-          })()}
-
-          {comp.typeId === 'capacitor' &&
-            (nominalVal < 0.5e-6 ? (
-              <>
-                <ellipse cx={0} cy={0} rx={7} ry={6.5} fill="#D97706" stroke="#92400E" strokeWidth={0.9} />
-                <line x1={-3} y1={0} x2={3} y2={0} stroke="#FEF3C7" strokeWidth={0.9} />
-              </>
-            ) : (
-              <>
-                <rect x={-9} y={-6} width={18} height={12} rx={2.5} fill="#2E2C3B" stroke="#71717A" strokeWidth={0.9} />
-                <rect x={4} y={-6} width={3} height={12} fill="#CBD5E1" />
-              </>
-            ))}
-
-          {comp.typeId === 'inductor' && (
-            <>
-              <rect x={-13} y={-6} width={26} height={12} rx={3} fill="#3F3F46" stroke="#18181B" strokeWidth={0.9} />
-              <line x1={-8} y1={-5.5} x2={-8} y2={5.5} stroke="#D97706" strokeWidth={2.2} />
-              <line x1={-3} y1={-5.5} x2={-3} y2={5.5} stroke="#F59E0B" strokeWidth={2.2} />
-              <line x1={2} y1={-5.5} x2={2} y2={5.5} stroke="#D97706" strokeWidth={2.2} />
-              <line x1={7} y1={-5.5} x2={7} y2={5.5} stroke="#F59E0B" strokeWidth={2.2} />
-            </>
-          )}
+          {renderPassiveBodyGraphic(comp.typeId, nominalVal, dist)}
         </g>
 
         {/* Compact value badge (omits hidden R_inductor!) */}
@@ -300,6 +371,79 @@ export const Breadboard: React.FC<{ instanceId: string }> = ({ instanceId }) => 
     );
   };
 
+  const renderPlacementGhost = () => {
+    if (!placingComponentDraft || !placingComponentDraft.pinA || !hoveredHole) return null;
+    if (hoveredHole.portId === placingComponentDraft.pinA) return null;
+    const pA = resolvePortDescriptor('breadboard', placingComponentDraft.pinA);
+    if (!pA) return null;
+
+    const x1 = pA.offsetX;
+    const y1 = pA.offsetY - BREADBOARD_SVG_OFFSET_Y;
+    const x2 = hoveredHole.x;
+    const y2 = hoveredHole.y;
+    const mx = 0.5 * (x1 + x2);
+    const my = 0.5 * (y1 + y2);
+    const dist = Math.hypot(x2 - x1, y2 - y1);
+    let angleDeg = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
+    if (angleDeg > 90) angleDeg -= 180;
+    if (angleDeg < -90) angleDeg += 180;
+
+    const sameBus = getBreadboardBusId(placingComponentDraft.pinA) === hoveredHole.busId;
+    const accentStroke = sameBus ? '#F59E0B' : '#22D3EE';
+    const previewLabel = formatPassiveLabel(
+      placingComponentDraft.typeId,
+      placingComponentDraft.value,
+    );
+
+    return (
+      <g pointerEvents="none" opacity={0.82} data-testid="placement-ghost-preview">
+        <line
+          x1={x1}
+          y1={y1}
+          x2={x2}
+          y2={y2}
+          stroke={accentStroke}
+          strokeWidth={2.2}
+          strokeDasharray="4 2.5"
+          strokeLinecap="round"
+        />
+        <circle cx={x1} cy={y1} r={3.2} fill={accentStroke} stroke="#0B0B0E" strokeWidth={0.8} />
+        <circle cx={x2} cy={y2} r={3.2} fill={accentStroke} stroke="#0B0B0E" strokeWidth={0.8} />
+        <g transform={`translate(${mx}, ${my}) rotate(${angleDeg})`}>
+          {renderPassiveBodyGraphic(
+            placingComponentDraft.typeId,
+            placingComponentDraft.value,
+            Math.max(dist, 28),
+          )}
+        </g>
+        <g transform={`translate(${mx}, ${my - 12})`}>
+          <rect
+            x={-28}
+            y={-7}
+            width={56}
+            height={11}
+            rx={3}
+            fill="#0B0B0E"
+            fillOpacity={0.92}
+            stroke={accentStroke}
+            strokeWidth={0.9}
+          />
+          <text
+            x={0}
+            y={1}
+            textAnchor="middle"
+            fill={accentStroke}
+            fontSize={7.5}
+            fontFamily="JetBrains Mono, monospace"
+            fontWeight={600}
+          >
+            {previewLabel}
+          </text>
+        </g>
+      </g>
+    );
+  };
+
   // Popover coordinates anchored neatly inside breadboard frame
   const popoverGeom = useMemo(() => {
     if (!selectedComp) return null;
@@ -322,8 +466,25 @@ export const Breadboard: React.FC<{ instanceId: string }> = ({ instanceId }) => 
       onClick={() => setSelectedComponentId(null)}
     >
       {/* Top Quick-Spawn Passive Bar (height 32px) */}
-      <div className="flex h-8 items-center justify-between border-b border-subtle bg-toolbar/70 px-2.5">
-        {repinningComponentId ? (
+      <div
+        className={`flex h-8 items-center justify-between border-b px-2.5 transition-colors ${
+          placingComponentDraft
+            ? 'border-scope-ch2/50 bg-bezel/90'
+            : 'border-subtle bg-toolbar/70'
+        }`}
+      >
+        {placingComponentDraft ? (
+          <BreadboardPlacementBanner
+            draft={placingComponentDraft}
+            hoveredSameBus={Boolean(
+              placingComponentDraft.pinA &&
+                hoveredHole &&
+                hoveredHole.portId !== placingComponentDraft.pinA &&
+                getBreadboardBusId(placingComponentDraft.pinA) === hoveredHole.busId,
+            )}
+            onCancel={cancelPlacingComponent}
+          />
+        ) : repinningComponentId ? (
           <div className="flex w-full items-center justify-between text-[10px]">
             <span className="font-semibold text-scope-ch2">
               Re-pinning {repinningComponentId}:{' '}
@@ -383,8 +544,8 @@ export const Breadboard: React.FC<{ instanceId: string }> = ({ instanceId }) => 
           height={190}
           rx={6}
           fill="#E7E5E4"
-          stroke="#A8A29E"
-          strokeWidth={1.2}
+          stroke={placingComponentDraft ? '#22D3EE' : '#A8A29E'}
+          strokeWidth={placingComponentDraft ? 1.8 : 1.2}
         />
 
         {/* Continuous horizontal power rail polarity stripes */}
@@ -438,7 +599,12 @@ export const Breadboard: React.FC<{ instanceId: string }> = ({ instanceId }) => 
           const isPending =
             (pendingCable?.from.instanceId === instanceId &&
               pendingCable?.from.portId === hole.portId) ||
-            repinFirstHole === hole.portId;
+            repinFirstHole === hole.portId ||
+            placingComponentDraft?.pinA === hole.portId;
+          const isPlacementHover =
+            Boolean(placingComponentDraft) &&
+            hoveredHole?.portId === hole.portId &&
+            placingComponentDraft?.pinA !== hole.portId;
 
           return (
             <g key={hole.portId}>
@@ -453,13 +619,13 @@ export const Breadboard: React.FC<{ instanceId: string }> = ({ instanceId }) => 
                   pointerEvents="none"
                 />
               )}
-              {isPending && (
+              {(isPending || isPlacementHover) && (
                 <circle
                   cx={hole.x}
                   cy={hole.y}
                   r={4.2}
                   fill="none"
-                  stroke="#22D3EE"
+                  stroke={isPending ? '#22D3EE' : '#FACC15'}
                   strokeWidth={1.4}
                   pointerEvents="none"
                 />
@@ -476,6 +642,7 @@ export const Breadboard: React.FC<{ instanceId: string }> = ({ instanceId }) => 
                 pointerEvents="none"
               />
               <circle
+                data-hole-id={hole.portId}
                 cx={hole.x}
                 cy={hole.y}
                 r={4.0}
@@ -494,6 +661,9 @@ export const Breadboard: React.FC<{ instanceId: string }> = ({ instanceId }) => 
 
         {/* Placed passive components rendered directly on breadboard pins */}
         {placedComponents.map(renderPlacedComponent)}
+
+        {/* Interactive Pin A -> Pin B ghost component preview */}
+        {renderPlacementGhost()}
       </svg>
 
       {/* Live Parameter Hot-Reload Inspector Popover */}

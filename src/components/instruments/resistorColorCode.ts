@@ -78,6 +78,7 @@ export function formatPassiveLabel(
     return `${formatCleanNumber(value)} Ω`;
   }
   if (typeId === 'capacitor') {
+    if (value >= 1 - 1e-9) return `${formatCleanNumber(value)} F`;
     if (value >= 1e-3 * (1 - 1e-9)) return `${formatCleanNumber(value * 1e3)} mF`;
     if (value >= 0.1e-6 * (1 - 1e-9)) return `${formatCleanNumber(value * 1e6)} µF`;
     if (value >= 1e-9 * (1 - 1e-9)) return `${formatCleanNumber(value * 1e9)} nF`;

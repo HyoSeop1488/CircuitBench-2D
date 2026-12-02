@@ -28,6 +28,21 @@ export interface PortDescriptor {
   color?: string;
 }
 
+export type PassiveComponentTypeId = 'resistor' | 'capacitor' | 'inductor';
+
+export type PassiveParamKey = 'resistance' | 'capacitance' | 'inductance';
+
+export interface PassiveCatalogMeta {
+  paramKey: PassiveParamKey;
+  unit: string;
+  unitName: string;
+  defaultValue: number;
+  minValue: number;
+  maxValue: number;
+  placeholder: string;
+  symbolPrefix: 'R' | 'C' | 'L';
+}
+
 export interface EquipmentPlugin<TState = Record<string, unknown>> {
   typeId: string;
   displayName: string;
@@ -37,6 +52,7 @@ export interface EquipmentPlugin<TState = Record<string, unknown>> {
   ports: PortDescriptor[];
   e24Presets?: number[];
   hotReloadable?: boolean;
+  passiveMeta?: PassiveCatalogMeta;
   createInitialState: (seed?: number) => TState;
   toNetlistElements: (
     instanceId: string,
@@ -44,6 +60,13 @@ export interface EquipmentPlugin<TState = Record<string, unknown>> {
     portNodeMap: Record<string, number>,
   ) => NetlistComponent[];
   PanelComponent?: React.FC<{ instanceId: string; state: TState }>;
+}
+
+export interface PassiveEquipmentPlugin extends EquipmentPlugin {
+  typeId: PassiveComponentTypeId;
+  category: 'passive';
+  e24Presets: number[];
+  passiveMeta: PassiveCatalogMeta;
 }
 
 export const E24_BASE = [
@@ -245,6 +268,28 @@ export function getEquipmentPlugin(typeId: string): EquipmentPlugin | undefined 
 
 export function listEquipmentPlugins(): EquipmentPlugin[] {
   return Array.from(pluginRegistry.values());
+}
+
+export function listPassiveComponentPlugins(): PassiveEquipmentPlugin[] {
+  return listEquipmentPlugins().filter(
+    (p): p is PassiveEquipmentPlugin =>
+      p.category === 'passive' && Boolean(p.passiveMeta) && Array.isArray(p.e24Presets),
+  );
+}
+
+export function getPassiveComponentPlugin(
+  typeId: PassiveComponentTypeId,
+): PassiveEquipmentPlugin | undefined {
+  const plugin = pluginRegistry.get(typeId);
+  if (
+    plugin &&
+    plugin.category === 'passive' &&
+    plugin.passiveMeta &&
+    Array.isArray(plugin.e24Presets)
+  ) {
+    return plugin as PassiveEquipmentPlugin;
+  }
+  return undefined;
 }
 
 /** Resolves either a static plugin port or any dynamic 830-point breadboard tie-point ID. */
@@ -635,6 +680,16 @@ registerEquipmentPlugin<ResistorState>({
   ],
   e24Presets: RESISTOR_E24_PRESETS,
   hotReloadable: true,
+  passiveMeta: {
+    paramKey: 'resistance',
+    unit: 'Ω',
+    unitName: 'Ohms',
+    defaultValue: 1000,
+    minValue: 0.1,
+    maxValue: 100e6,
+    placeholder: 'e.g. 4.7k, 220, 10k',
+    symbolPrefix: 'R',
+  },
   createInitialState: () => ({ resistance: 1000 }),
   toNetlistElements: (instanceId, state, portNodeMap) => [
     {
@@ -676,6 +731,16 @@ registerEquipmentPlugin<CapacitorState>({
   ],
   e24Presets: CAPACITOR_E24_PRESETS,
   hotReloadable: true,
+  passiveMeta: {
+    paramKey: 'capacitance',
+    unit: 'F',
+    unitName: 'Farads',
+    defaultValue: 0.1e-6,
+    minValue: 1e-12,
+    maxValue: 1,
+    placeholder: 'e.g. 0.47u, 100n, 1u',
+    symbolPrefix: 'C',
+  },
   createInitialState: () => ({ capacitance: 0.1e-6 }),
   toNetlistElements: (instanceId, state, portNodeMap) => [
     {
@@ -718,6 +783,16 @@ registerEquipmentPlugin<InductorState>({
   ],
   e24Presets: INDUCTOR_E24_PRESETS,
   hotReloadable: true,
+  passiveMeta: {
+    paramKey: 'inductance',
+    unit: 'H',
+    unitName: 'Henries',
+    defaultValue: 3.3e-3,
+    minValue: 1e-9,
+    maxValue: 100,
+    placeholder: 'e.g. 3.3m, 10m, 470u',
+    symbolPrefix: 'L',
+  },
   createInitialState: (seed = 1) => ({
     inductance: 3.3e-3,
     seriesResistance: generateInductorResistance(seed),

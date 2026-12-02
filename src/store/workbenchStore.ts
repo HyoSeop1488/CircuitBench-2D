@@ -3,9 +3,11 @@ import {
   arePortsCompatible,
   getBreadboardBusId,
   getEquipmentPlugin,
+  getPassiveComponentPlugin,
   resolveCableVisual,
   resolvePortDescriptor,
   type CableStyle,
+  type PassiveComponentTypeId,
 } from '../registry/equipmentRegistry';
 import {
   type BufferBoardConfig,
@@ -76,11 +78,17 @@ export interface PendingCable {
 
 export interface PlacedPassiveComponent {
   id: string;
-  typeId: 'resistor' | 'capacitor' | 'inductor';
+  typeId: PassiveComponentTypeId;
   breadboardId: string;
   pinA: string;
   pinB: string;
   state: Record<string, number>;
+}
+
+export interface PlacingComponentDraft {
+  typeId: PassiveComponentTypeId;
+  value: number;
+  pinA: string | null;
 }
 
 export interface ViewportState {
@@ -381,6 +389,7 @@ export interface WorkbenchState {
   selectedComponentId: string | null;
   repinningComponentId: string | null;
   repinFirstHole: string | null;
+  placingComponentDraft: PlacingComponentDraft | null;
   nextComponentCounter: number;
   activeMode: 'sandbox' | 'preset';
   activePresetId: ExamPresetId | null;
@@ -434,9 +443,13 @@ export interface WorkbenchState {
   ) => void;
   setSelectedComponentId: (id: string | null) => void;
   spawnPassiveComponent: (
-    typeId: 'resistor' | 'capacitor' | 'inductor',
+    typeId: PassiveComponentTypeId,
     initialValue: number,
+    pins?: { pinA: string; pinB: string; breadboardId?: string },
   ) => PlacedPassiveComponent;
+  startPlacingComponent: (typeId: PassiveComponentTypeId, value: number) => void;
+  selectPlacementHole: (portId: string, breadboardId?: string) => PlacedPassiveComponent | null;
+  cancelPlacingComponent: () => void;
   movePlacedComponentPins: (id: string, pinA: string, pinB: string) => void;
   startRepinComponent: (id: string) => void;
   selectRepinHole: (portId: string) => void;
@@ -573,6 +586,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   selectedComponentId: null,
   repinningComponentId: null,
   repinFirstHole: null,
+  placingComponentDraft: null,
   nextComponentCounter: 1,
   activeMode: 'sandbox',
   activePresetId: null,
@@ -684,7 +698,10 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     })),
 
   startCable: (from, cursorWorldX, cursorWorldY) =>
-    set({ pendingCable: { from, cursorWorldX, cursorWorldY } }),
+    set({
+      pendingCable: { from, cursorWorldX, cursorWorldY },
+      placingComponentDraft: null,
+    }),
 
   updatePendingCursor: (worldX, worldY) =>
     set((s) =>
@@ -802,43 +819,50 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
 
   setSelectedComponentId: (id) => set({ selectedComponentId: id }),
 
-  spawnPassiveComponent: (typeId, initialValue) => {
+  spawnPassiveComponent: (typeId, initialValue, pins) => {
     const state = get();
+    const plugin = getPassiveComponentPlugin(typeId);
     let counter = state.nextComponentCounter;
-    const prefix = typeId === 'resistor' ? 'R' : typeId === 'capacitor' ? 'C' : 'L';
+    const prefix =
+      plugin?.passiveMeta.symbolPrefix ??
+      (typeId === 'resistor' ? 'R' : typeId === 'capacitor' ? 'C' : 'L');
     const existingIds = new Set(state.placedComponents.map((c) => c.id));
     while (existingIds.has(`${prefix}${counter}`)) {
       counter++;
     }
     const id = `${prefix}${counter}`;
 
-    const usedBuses = new Set<string>();
-    for (const c of state.placedComponents) {
-      usedBuses.add(getBreadboardBusId(c.pinA));
-      usedBuses.add(getBreadboardBusId(c.pinB));
-    }
+    let pinA = pins?.pinA ?? 'bb-c-8';
+    let pinB = pins?.pinB ?? 'bb-c-12';
+    const breadboardId = pins?.breadboardId ?? 'breadboard-1';
 
-    let pinA = 'bb-c-8';
-    let pinB = 'bb-c-12';
-    let placedSlotFound = false;
-    const candidateRows: Array<{ row: 'c' | 'h' | 'b' | 'g'; half: 'top' | 'bot' }> = [
-      { row: 'c', half: 'top' },
-      { row: 'h', half: 'bot' },
-      { row: 'b', half: 'top' },
-      { row: 'g', half: 'bot' },
-    ];
-    for (const { row, half } of candidateRows) {
-      for (let col = 6; col <= 54; col += 6) {
-        const busA = `bb-bus-${half}-${col}`;
-        const busB = `bb-bus-${half}-${col + 4}`;
-        if (!usedBuses.has(busA) && !usedBuses.has(busB)) {
-          pinA = `bb-${row}-${col}`;
-          pinB = `bb-${row}-${col + 4}`;
-          placedSlotFound = true;
-          break;
-        }
+    if (!pins) {
+      const usedBuses = new Set<string>();
+      for (const c of state.placedComponents) {
+        usedBuses.add(getBreadboardBusId(c.pinA));
+        usedBuses.add(getBreadboardBusId(c.pinB));
       }
-      if (placedSlotFound) break;
+
+      let placedSlotFound = false;
+      const candidateRows: Array<{ row: 'c' | 'h' | 'b' | 'g'; half: 'top' | 'bot' }> = [
+        { row: 'c', half: 'top' },
+        { row: 'h', half: 'bot' },
+        { row: 'b', half: 'top' },
+        { row: 'g', half: 'bot' },
+      ];
+      for (const { row, half } of candidateRows) {
+        for (let col = 6; col <= 54; col += 6) {
+          const busA = `bb-bus-${half}-${col}`;
+          const busB = `bb-bus-${half}-${col + 4}`;
+          if (!usedBuses.has(busA) && !usedBuses.has(busB)) {
+            pinA = `bb-${row}-${col}`;
+            pinB = `bb-${row}-${col + 4}`;
+            placedSlotFound = true;
+            break;
+          }
+        }
+        if (placedSlotFound) break;
+      }
     }
 
     const compState: Record<string, number> =
@@ -856,7 +880,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     const comp: PlacedPassiveComponent = {
       id,
       typeId,
-      breadboardId: 'breadboard-1',
+      breadboardId,
       pinA,
       pinB,
       state: compState,
@@ -865,11 +889,50 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     set({
       placedComponents: [...state.placedComponents, comp],
       selectedComponentId: comp.id,
+      placingComponentDraft: null,
+      pendingCable: null,
+      repinningComponentId: null,
+      repinFirstHole: null,
       nextComponentCounter: counter + 1,
     });
     get().syncNetlistToEngine();
     return comp;
   },
+
+  startPlacingComponent: (typeId, value) => {
+    if (!Number.isFinite(value) || value <= 0) return;
+    set({
+      placingComponentDraft: { typeId, value, pinA: null },
+      pendingCable: null,
+      repinningComponentId: null,
+      repinFirstHole: null,
+      selectedComponentId: null,
+    });
+    get().bringToFront('breadboard-1');
+  },
+
+  selectPlacementHole: (portId, breadboardId = 'breadboard-1') => {
+    const draft = get().placingComponentDraft;
+    if (!draft) return null;
+    if (!resolvePortDescriptor('breadboard', portId)) return null;
+
+    if (!draft.pinA) {
+      set({ placingComponentDraft: { ...draft, pinA: portId } });
+      return null;
+    }
+
+    if (draft.pinA === portId) {
+      return null;
+    }
+
+    return get().spawnPassiveComponent(draft.typeId, draft.value, {
+      pinA: draft.pinA,
+      pinB: portId,
+      breadboardId,
+    });
+  },
+
+  cancelPlacingComponent: () => set({ placingComponentDraft: null }),
 
   movePlacedComponentPins: (id, pinA, pinB) => {
     set((s) => ({
@@ -885,6 +948,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       repinningComponentId: id,
       repinFirstHole: null,
       pendingCable: null,
+      placingComponentDraft: null,
     }),
 
   selectRepinHole: (portId) => {
@@ -1005,6 +1069,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       selectedComponentId: null,
       repinningComponentId: null,
       repinFirstHole: null,
+      placingComponentDraft: null,
       nextComponentCounter: 1,
       psu: { ...DEFAULT_PSU_CONFIG },
       sigGen: { ...DEFAULT_SIG_GEN_CONFIG },
@@ -1053,6 +1118,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       selectedComponentId: null,
       repinningComponentId: null,
       repinFirstHole: null,
+      placingComponentDraft: null,
       nextComponentCounter: cfg.placedComponents.length + 1,
       psu: cfg.psu,
       sigGen: cfg.sigGen,
@@ -1126,6 +1192,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       selectedComponentId: null,
       repinningComponentId: null,
       repinFirstHole: null,
+      placingComponentDraft: null,
       nextComponentCounter: snap.placedComponents.length + 1,
       psu: snap.psu,
       sigGen: snap.sigGen,
@@ -1180,6 +1247,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       faultFeedback: null,
       pendingCable: null,
       selectedComponentId: null,
+      placingComponentDraft: null,
     });
     get().syncNetlistToEngine();
     if (get().engine) {
@@ -1235,6 +1303,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
         faultFeedback: null,
         pendingCable: null,
         selectedComponentId: null,
+        placingComponentDraft: null,
       });
       get().syncNetlistToEngine();
       if (get().engine) {

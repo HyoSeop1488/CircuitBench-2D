@@ -20,7 +20,7 @@ const SI_PREFIXES: Record<string, number> = {
 };
 
 const ENG_REGEX =
-  /^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*([GMkKmuµμnp])?(?:\s*(?:Hz|hz|Ohm|ohm|Ω|V|v|A|s|F|H|%|\/div|div))?\s*$/;
+  /^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*([GMkKmuµμnp])?(?:\s*(?:Hz|hz|Ohm|ohm|Ω|V|v|A|s|F|f|H|h|%|\/div|div))?\s*$/;
 
 export function parseEngineeringValue(raw: string): number | null {
   const match = ENG_REGEX.exec(raw);

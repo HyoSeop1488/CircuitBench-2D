@@ -4,12 +4,16 @@ import {
   Bug,
   CheckCircle2,
   ClipboardList,
+  Crosshair,
   RotateCcw,
+  X,
 } from 'lucide-react';
 import { WorkbenchCanvas } from './components/canvas/WorkbenchCanvas';
 import { ExamDrawer } from './components/chrome/ExamDrawer';
 import { TopToolbar } from './components/chrome/TopToolbar';
 import './components/instruments/registerInstruments';
+import { formatPassiveLabel } from './components/instruments/resistorColorCode';
+import { getPassiveComponentPlugin, resolvePortDescriptor } from './registry/equipmentRegistry';
 import { EXAM_PRESET_LIST } from './store/presets';
 import { useWorkbenchStore } from './store/workbenchStore';
 
@@ -21,6 +25,7 @@ export default function App() {
   const presetSubMode = useWorkbenchStore((s) => s.presetSubMode);
   const activeFault = useWorkbenchStore((s) => s.activeFault);
   const faultFeedback = useWorkbenchStore((s) => s.faultFeedback);
+  const placingComponentDraft = useWorkbenchStore((s) => s.placingComponentDraft);
 
   const initEngine = useWorkbenchStore((s) => s.initEngine);
   const stepSimulation = useWorkbenchStore((s) => s.stepSimulation);
@@ -28,6 +33,7 @@ export default function App() {
   const fitBench = useWorkbenchStore((s) => s.fitBench);
   const undoCable = useWorkbenchStore((s) => s.undoCable);
   const clearUndoToast = useWorkbenchStore((s) => s.clearUndoToast);
+  const cancelPlacingComponent = useWorkbenchStore((s) => s.cancelPlacingComponent);
 
   const [statusToast, setStatusToast] = useState<{
     message: string;
@@ -107,6 +113,42 @@ export default function App() {
 
         <ExamDrawer />
 
+        {/* Interactive Pin A -> Pin B Placement Mode Pill */}
+        {placingComponentDraft && (
+          <div
+            role="status"
+            data-testid="placement-mode-banner"
+            className="pointer-events-auto absolute bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2.5 rounded-card border border-scope-ch2/60 bg-chassis/95 px-3 py-2 text-xs text-textPrimary shadow-xl"
+          >
+            <Crosshair className="h-3.5 w-3.5 shrink-0 text-scope-ch2" />
+            <span className="font-mono-tabular rounded bg-bezel px-1.5 py-0.5 text-[10px] font-semibold text-scope-ch2">
+              {placingComponentDraft.pinA ? 'Step 2/2' : 'Step 1/2'}
+            </span>
+            <span className="font-medium">
+              {formatPassiveLabel(placingComponentDraft.typeId, placingComponentDraft.value)}{' '}
+              {getPassiveComponentPlugin(placingComponentDraft.typeId)?.displayName ??
+                placingComponentDraft.typeId}
+              :{' '}
+              <span className="text-textSecondary">
+                {placingComponentDraft.pinA
+                  ? `Pin A (${
+                      resolvePortDescriptor('breadboard', placingComponentDraft.pinA)?.label ??
+                      placingComponentDraft.pinA
+                    }) → Click Pin B hole on BB-830`
+                  : 'Click Pin A hole on BB-830'}
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={cancelPlacingComponent}
+              className="flex items-center gap-1 rounded border border-structural bg-bezel px-2 py-0.5 text-[11px] font-medium text-textSecondary transition-colors hover:border-status-danger hover:text-textPrimary"
+            >
+              <X className="h-3 w-3" />
+              <span>Cancel (Esc)</span>
+            </button>
+          </div>
+        )}
+
         {/* Active Fault Finding Banner */}
         {activeFault && (
           <div className="pointer-events-auto absolute bottom-4 left-4 z-30 max-w-sm rounded-card border border-status-warning/60 bg-toolbar/95 p-3 text-xs shadow-xl">
@@ -128,7 +170,7 @@ export default function App() {
         )}
 
         {/* Fault Verification Result Banner */}
-        {faultFeedback && (
+        {faultFeedback && !placingComponentDraft && (
           <div
             className={`pointer-events-auto absolute bottom-4 left-1/2 z-30 flex max-w-lg -translate-x-1/2 items-center gap-2 rounded-card border px-3 py-2 text-xs shadow-lg ${
               faultFeedback.fixed
@@ -172,13 +214,15 @@ export default function App() {
           </div>
         )}
 
-        {/* JSON Save/Load Status Toast */}
+        {/* Status Toast */}
         {statusToast && (
           <div
             className={`pointer-events-auto absolute bottom-4 right-4 z-50 rounded-card border px-3 py-2 text-xs font-medium shadow-lg ${
               statusToast.tone === 'error'
                 ? 'border-status-danger bg-chassis text-status-danger'
-                : 'border-status-nominal bg-chassis text-status-nominal'
+                : statusToast.tone === 'info'
+                  ? 'border-scope-ch2/70 bg-chassis text-scope-ch2'
+                  : 'border-status-nominal bg-chassis text-status-nominal'
             }`}
           >
             {statusToast.message}

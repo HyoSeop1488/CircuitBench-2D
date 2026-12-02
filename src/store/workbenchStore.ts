@@ -32,6 +32,7 @@ import {
   createFaultMutation,
   type FaultId,
   type FaultVerificationResult,
+  type FaultWorkbenchSnapshot,
   pickRandomFaultId,
   verifyFaultFix,
 } from './faults';
@@ -118,12 +119,12 @@ export interface CompiledNetlistBundle {
 }
 
 export const DEFAULT_BENCH_LAYOUT: InstrumentInstance[] = [
-  { id: 'psu-1', typeId: 'power-supply', x: 32, y: 28, zIndex: 1, visible: true },
-  { id: 'siggen-1', typeId: 'signal-generator', x: 32, y: 196, zIndex: 2, visible: true },
-  { id: 'buffer-1', typeId: 'buffer-board', x: 32, y: 456, zIndex: 3, visible: true },
-  { id: 'scope-1', typeId: 'oscilloscope', x: 420, y: 28, zIndex: 4, visible: true },
-  { id: 'breadboard-1', typeId: 'breadboard', x: 420, y: 474, zIndex: 5, visible: true },
-  { id: 'dmm-1', typeId: 'multimeter', x: 1020, y: 474, zIndex: 6, visible: true },
+  { id: 'psu-1', typeId: 'power-supply', x: 32, y: 20, zIndex: 1, visible: true },
+  { id: 'siggen-1', typeId: 'signal-generator', x: 32, y: 188, zIndex: 2, visible: true },
+  { id: 'buffer-1', typeId: 'buffer-board', x: 32, y: 448, zIndex: 3, visible: true },
+  { id: 'scope-1', typeId: 'oscilloscope', x: 420, y: 20, zIndex: 4, visible: true },
+  { id: 'breadboard-1', typeId: 'breadboard', x: 420, y: 466, zIndex: 5, visible: true },
+  { id: 'dmm-1', typeId: 'multimeter', x: 1020, y: 466, zIndex: 6, visible: true },
 ];
 
 export const DEFAULT_PSU_CONFIG: PowerSupplyConfig = {
@@ -386,6 +387,7 @@ export interface WorkbenchState {
   presetSubMode: PresetSubMode;
   pulseVariant: PulseVariant;
   activeFault: ActiveFaultSession | null;
+  preFaultSnapshot: FaultWorkbenchSnapshot | null;
   faultFeedback: FaultVerificationResult | null;
   faultsSolvedCount: number;
   examDrawerOpen: boolean;
@@ -507,11 +509,25 @@ export function getPortWorldPosition(
   };
 }
 
+function cloneFaultSnapshot(snap: FaultWorkbenchSnapshot): FaultWorkbenchSnapshot {
+  return {
+    cables: snap.cables.map((c) => ({ ...c, from: { ...c.from }, to: { ...c.to } })),
+    placedComponents: snap.placedComponents.map((p) => ({ ...p, state: { ...p.state } })),
+    psu: { ...snap.psu },
+    sigGen: { ...snap.sigGen },
+    scope: {
+      ...snap.scope,
+      channels: snap.scope.channels.map((ch) => ({ ...ch })) as OscilloscopeConfig['channels'],
+    },
+    bufferSwitchRoute: snap.bufferSwitchRoute,
+  };
+}
+
 // Monotonic sequence guard preventing React StrictMode mount/unmount/remount races.
 let engineInitSeq = 0;
 
 export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
-  viewport: { panX: 24, panY: 16, zoom: 1.0 },
+  viewport: { panX: 24, panY: 12, zoom: 1.0 },
   instruments: DEFAULT_BENCH_LAYOUT.map((i) => ({ ...i })),
   cables: [],
   cableUndoStack: [],
@@ -563,6 +579,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   presetSubMode: 'pre-wired',
   pulseVariant: 'rc',
   activeFault: null,
+  preFaultSnapshot: null,
   faultFeedback: null,
   faultsSolvedCount: 0,
   examDrawerOpen: false,
@@ -643,7 +660,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
         const prev = s.instruments.find((i) => i.id === def.id);
         return { ...def, visible: prev?.visible ?? def.visible };
       }),
-      viewport: { panX: 24, panY: 16, zoom: 1.0 },
+      viewport: { panX: 24, panY: 12, zoom: 1.0 },
     })),
 
   moveInstrument: (id, x, y) =>
@@ -998,6 +1015,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       bufferSwitchRoute: 'VIN1',
       dmmMode: 'OHM',
       activeFault: null,
+      preFaultSnapshot: null,
       faultFeedback: null,
       scopeCursors: {
         enabled: false,
@@ -1042,6 +1060,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       bufferSwitchRoute: cfg.bufferSwitchRoute,
       dmmMode: cfg.dmmMode,
       activeFault: null,
+      preFaultSnapshot: null,
       faultFeedback: null,
       scopeActiveMenu: 'CH1',
       scopeSelectedChannel: 0,
@@ -1114,6 +1133,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       bufferSwitchRoute: snap.bufferSwitchRoute,
       dmmMode: snap.dmmMode,
       activeFault: null,
+      preFaultSnapshot: null,
       faultFeedback: null,
     });
     get().syncNetlistToEngine();
@@ -1134,23 +1154,29 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     const faultId =
       options?.faultId ?? pickRandomFaultId(s.activeFault?.faultId ?? null, options?.seed);
 
+    const baseSnapshot = s.preFaultSnapshot
+      ? cloneFaultSnapshot(s.preFaultSnapshot)
+      : cloneFaultSnapshot({
+          cables: s.cables,
+          placedComponents: s.placedComponents,
+          psu: s.psu,
+          sigGen: s.sigGen,
+          scope: s.scope,
+          bufferSwitchRoute: s.bufferSwitchRoute,
+        });
+
     const { patch, session } = createFaultMutation(
       faultId,
-      {
-        cables: s.cables,
-        placedComponents: s.placedComponents,
-        psu: s.psu,
-        sigGen: s.sigGen,
-        scope: s.scope,
-        bufferSwitchRoute: s.bufferSwitchRoute,
-      },
+      baseSnapshot,
       baselinePresetId,
       options?.seed,
     );
 
     set({
+      ...cloneFaultSnapshot(baseSnapshot),
       ...patch,
       activeFault: session,
+      preFaultSnapshot: baseSnapshot,
       faultFeedback: null,
       pendingCable: null,
       selectedComponentId: null,
@@ -1187,6 +1213,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     if (result.fixed) {
       set({
         activeFault: null,
+        preFaultSnapshot: null,
         faultFeedback: result,
         faultsSolvedCount: s.faultsSolvedCount + 1,
       });
@@ -1197,7 +1224,26 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     return result;
   },
 
-  clearFaultSession: () => set({ activeFault: null, faultFeedback: null }),
+  clearFaultSession: () => {
+    const snap = get().preFaultSnapshot;
+    if (snap) {
+      const restored = cloneFaultSnapshot(snap);
+      set({
+        ...restored,
+        activeFault: null,
+        preFaultSnapshot: null,
+        faultFeedback: null,
+        pendingCable: null,
+        selectedComponentId: null,
+      });
+      get().syncNetlistToEngine();
+      if (get().engine) {
+        get().stepSimulation(0.016);
+      }
+    } else {
+      set({ activeFault: null, preFaultSnapshot: null, faultFeedback: null });
+    }
+  },
 
   toggleExamDrawer: () => set((s) => ({ examDrawerOpen: !s.examDrawerOpen })),
 

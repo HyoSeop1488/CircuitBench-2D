@@ -81,28 +81,30 @@ export const INDUCTOR_E24_PRESETS = [
 ];
 
 export const BREADBOARD_WIDTH = 580;
-export const BREADBOARD_HEIGHT = 256;
+export const BREADBOARD_HEIGHT = 272;
+export const BREADBOARD_SVG_OFFSET_Y = 62; // 30px chassis title bar + 32px quick-spawn toolbar
+export const BREADBOARD_SVG_HEIGHT = BREADBOARD_HEIGHT - BREADBOARD_SVG_OFFSET_Y; // 210px
 export const BREADBOARD_PAD_LEFT = 34;
 export const BREADBOARD_COL_PITCH = 8.2;
 export const BREADBOARD_COLS = 63;
 export const BREADBOARD_RAIL_SLOTS = 50;
 export const BREADBOARD_ROW_MAP: Record<string, number> = {
-  a: 101,
-  b: 111,
-  c: 121,
-  d: 131,
-  e: 141,
-  f: 161,
-  g: 171,
-  h: 181,
-  i: 191,
-  j: 201,
+  a: 112,
+  b: 122,
+  c: 132,
+  d: 142,
+  e: 152,
+  f: 172,
+  g: 182,
+  h: 192,
+  i: 202,
+  j: 212,
 };
 
 export function breadboardHolePos(row: string, col: number): { offsetX: number; offsetY: number } {
   return {
     offsetX: Math.round(BREADBOARD_PAD_LEFT + (col - 1) * BREADBOARD_COL_PITCH),
-    offsetY: BREADBOARD_ROW_MAP[row] ?? 101,
+    offsetY: BREADBOARD_ROW_MAP[row] ?? 112,
   };
 }
 
@@ -117,11 +119,11 @@ export function breadboardRailPos(
   const y =
     side === 'top'
       ? polarity === 'pos'
-        ? 74
-        : 85
+        ? 82
+        : 93
       : polarity === 'pos'
-        ? 217
-        : 228;
+        ? 232
+        : 243;
   return { offsetX: x, offsetY: y };
 }
 
@@ -579,14 +581,14 @@ registerEquipmentPlugin({
   displayName: 'Virtual Multimeter',
   modelBadge: 'DMM-4500',
   category: 'probe',
-  defaultSize: { width: 210, height: 300 },
+  defaultSize: { width: 210, height: 332 },
   ports: [
     {
       id: 'dmm-red',
       label: 'V Ω mA Red',
       connectorType: 'banana-red',
       offsetX: 72,
-      offsetY: 274,
+      offsetY: 304,
       exitNormal: [0, 1],
       color: '#DC2626',
     },
@@ -595,7 +597,7 @@ registerEquipmentPlugin({
       label: 'COM Black',
       connectorType: 'banana-black',
       offsetX: 138,
-      offsetY: 274,
+      offsetY: 304,
       exitNormal: [0, 1],
       isGroundClip: true,
     },

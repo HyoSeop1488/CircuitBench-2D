@@ -48,7 +48,7 @@ export const Multimeter: React.FC<{ instanceId: string }> = () => {
   };
 
   return (
-    <div className="relative flex h-[calc(100%-30px)] flex-col justify-between p-2.5 pb-8">
+    <div className="relative flex h-[calc(100%-30px)] flex-col justify-between p-2.5 pb-[62px]">
       {/* Auto-Ranging LCD Well */}
       <div
         className={`rounded-control border px-2.5 py-2 ${
@@ -87,14 +87,14 @@ export const Multimeter: React.FC<{ instanceId: string }> = () => {
 
       {/* 6-Position Clickable Rotary Dial */}
       <div
-        className="relative mx-auto flex h-[112px] w-[180px] items-center justify-center"
+        className="relative mx-auto flex h-[106px] w-[180px] items-center justify-center"
         onWheel={cycleDialWheel}
       >
         {/* Mode pills arranged radially around the central dial */}
         {DIAL_MODES.map((m) => {
           const rad = ((m.angleDeg - 90) * Math.PI) / 180;
           const x = 90 + Math.cos(rad) * 58;
-          const y = 62 + Math.sin(rad) * 44;
+          const y = 58 + Math.sin(rad) * 41;
           const active = m.mode === dmmMode;
           return (
             <button
@@ -117,7 +117,7 @@ export const Multimeter: React.FC<{ instanceId: string }> = () => {
 
         {/* Central Rotating Dial Knob */}
         <div
-          className="relative mt-4 flex h-12 w-12 items-center justify-center rounded-full border border-structural bg-bezel shadow-inner"
+          className="relative mt-3 flex h-12 w-12 items-center justify-center rounded-full border border-structural bg-bezel shadow-inner"
           title="Scroll mouse wheel or click mode glyphs"
         >
           <div
@@ -161,10 +161,14 @@ export const Multimeter: React.FC<{ instanceId: string }> = () => {
         )}
       </div>
 
-      {/* Banana jack silkscreen aligned above (72, 244) and (138, 244) */}
-      <div className="pointer-events-none absolute bottom-[28px] left-0 right-0 flex justify-between px-[46px] text-[9px] font-bold">
-        <span className="-translate-x-1/2 text-[#EF4444]">V Ω mA</span>
-        <span className="translate-x-1/2 text-textSecondary">COM</span>
+      {/* Banana jack silkscreen centered cleanly above (72, 304) and (138, 304) */}
+      <div className="pointer-events-none absolute bottom-[44px] left-0 right-0 h-3 text-[9px] font-bold">
+        <span className="absolute left-[72px] -translate-x-1/2 whitespace-nowrap text-[#EF4444]">
+          V Ω mA
+        </span>
+        <span className="absolute left-[138px] -translate-x-1/2 whitespace-nowrap text-textSecondary">
+          COM
+        </span>
       </div>
     </div>
   );

@@ -3,6 +3,9 @@ import { Crosshair, Search, Trash2, X } from 'lucide-react';
 import {
   BREADBOARD_COLS,
   BREADBOARD_RAIL_SLOTS,
+  BREADBOARD_SVG_HEIGHT,
+  BREADBOARD_SVG_OFFSET_Y,
+  BREADBOARD_WIDTH,
   breadboardHolePos,
   breadboardRailPos,
   getBreadboardBusId,
@@ -43,7 +46,7 @@ const ALL_BREADBOARD_HOLES: BreadboardHole[] = (() => {
           busId: getBreadboardBusId(portId),
           label: `${side === 'top' ? 'Top' : 'Bottom'} ${pol === 'pos' ? '+' : '-'} (${slot})`,
           x: pos.offsetX,
-          y: pos.offsetY - 30,
+          y: pos.offsetY - BREADBOARD_SVG_OFFSET_Y,
           worldOffsetX: pos.offsetX,
           worldOffsetY: pos.offsetY,
           kind: pol === 'pos' ? 'rail-pos' : 'rail-neg',
@@ -61,7 +64,7 @@ const ALL_BREADBOARD_HOLES: BreadboardHole[] = (() => {
         busId: getBreadboardBusId(portId),
         label: `${row.toUpperCase()}${col}`,
         x: pos.offsetX,
-        y: pos.offsetY - 30,
+        y: pos.offsetY - BREADBOARD_SVG_OFFSET_Y,
         worldOffsetX: pos.offsetX,
         worldOffsetY: pos.offsetY,
         kind: 'strip',
@@ -176,9 +179,9 @@ export const Breadboard: React.FC<{ instanceId: string }> = ({ instanceId }) => 
     if (!pA || !pB) return null;
 
     const x1 = pA.offsetX;
-    const y1 = pA.offsetY - 30;
+    const y1 = pA.offsetY - BREADBOARD_SVG_OFFSET_Y;
     const x2 = pB.offsetX;
-    const y2 = pB.offsetY - 30;
+    const y2 = pB.offsetY - BREADBOARD_SVG_OFFSET_Y;
     const mx = 0.5 * (x1 + x2);
     const my = 0.5 * (y1 + y2);
     const dist = Math.hypot(x2 - x1, y2 - y1);
@@ -365,14 +368,19 @@ export const Breadboard: React.FC<{ instanceId: string }> = ({ instanceId }) => 
         )}
       </div>
 
-      {/* Pixel-Exact 830-Hole SVG Board (aligned with resolvePortDescriptor: y_svg = offsetY - 30) */}
-      <svg viewBox="0 0 580 226" width={580} height={226} className="block">
-        {/* Matte cream ABS breadboard substrate */}
+      {/* Pixel-Exact 830-Hole SVG Board (aligned with resolvePortDescriptor: y_svg = offsetY - BREADBOARD_SVG_OFFSET_Y) */}
+      <svg
+        viewBox={`0 0 ${BREADBOARD_WIDTH} ${BREADBOARD_SVG_HEIGHT}`}
+        width={BREADBOARD_WIDTH}
+        height={BREADBOARD_SVG_HEIGHT}
+        className="block"
+      >
+        {/* Matte cream ABS breadboard substrate seated inside dark chassis with even padding */}
         <rect
           x={10}
-          y={34}
+          y={8}
           width={560}
-          height={186}
+          height={190}
           rx={6}
           fill="#E7E5E4"
           stroke="#A8A29E"
@@ -380,23 +388,23 @@ export const Breadboard: React.FC<{ instanceId: string }> = ({ instanceId }) => 
         />
 
         {/* Continuous horizontal power rail polarity stripes */}
-        <line x1={38} y1={39} x2={528} y2={39} stroke="#EF4444" strokeWidth={1.6} />
-        <line x1={38} y1={60} x2={528} y2={60} stroke="#2563EB" strokeWidth={1.6} />
-        <line x1={38} y1={182} x2={528} y2={182} stroke="#EF4444" strokeWidth={1.6} />
-        <line x1={38} y1={203} x2={528} y2={203} stroke="#2563EB" strokeWidth={1.6} />
+        <line x1={38} y1={14} x2={528} y2={14} stroke="#EF4444" strokeWidth={1.6} />
+        <line x1={38} y1={37} x2={528} y2={37} stroke="#2563EB" strokeWidth={1.6} />
+        <line x1={38} y1={164} x2={528} y2={164} stroke="#EF4444" strokeWidth={1.6} />
+        <line x1={38} y1={188} x2={528} y2={188} stroke="#2563EB" strokeWidth={1.6} />
 
         {/* Power rail +/- glyphs */}
-        <text x={24} y={47} fontSize={9} fontWeight={700} fill="#DC2626">+</text>
-        <text x={25} y={58} fontSize={9} fontWeight={700} fill="#2563EB">−</text>
-        <text x={24} y={190} fontSize={9} fontWeight={700} fill="#DC2626">+</text>
-        <text x={25} y={201} fontSize={9} fontWeight={700} fill="#2563EB">−</text>
+        <text x={24} y={23} fontSize={9} fontWeight={700} fill="#DC2626">+</text>
+        <text x={25} y={34} fontSize={9} fontWeight={700} fill="#2563EB">−</text>
+        <text x={24} y={173} fontSize={9} fontWeight={700} fill="#DC2626">+</text>
+        <text x={25} y={184} fontSize={9} fontWeight={700} fill="#2563EB">−</text>
 
         {/* Central DIP ravine */}
-        <rect x={22} y={117} width={536} height={8} rx={2} fill="#D6D3D1" />
+        <rect x={22} y={96} width={536} height={8} rx={2} fill="#D6D3D1" />
 
         {/* Row labels a..j */}
         {ROWS.map((r) => {
-          const y = breadboardHolePos(r, 1).offsetY - 30 + 2.5;
+          const y = breadboardHolePos(r, 1).offsetY - BREADBOARD_SVG_OFFSET_Y + 2.5;
           return (
             <g key={r} fontSize={7.5} fontWeight={700} fill="#52525B" fontFamily="Inter, sans-serif">
               <text x={20} y={y}>{r}</text>
@@ -417,8 +425,8 @@ export const Breadboard: React.FC<{ instanceId: string }> = ({ instanceId }) => 
               fontFamily="JetBrains Mono, monospace"
               textAnchor="middle"
             >
-              <text x={x} y={66}>{col}</text>
-              <text x={x} y={178}>{col}</text>
+              <text x={x} y={45}>{col}</text>
+              <text x={x} y={159}>{col}</text>
             </g>
           );
         })}

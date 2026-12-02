@@ -86,24 +86,26 @@ export default function App() {
         onStatusToast={(message, tone) => setStatusToast({ message, tone })}
       />
 
+      {/* Dedicated Non-Overlapping Hardware Diagnostic Warning Strip */}
+      {topWarning && (
+        <div
+          role="status"
+          data-warning-code={topWarning.code}
+          className={`flex shrink-0 items-center justify-center gap-2 border-b px-4 py-1.5 text-xs ${
+            topWarning.severity === 'danger'
+              ? 'border-status-danger/60 bg-status-danger/15 text-status-danger'
+              : 'border-status-warning/60 bg-status-warning/15 text-status-warning'
+          }`}
+        >
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+          <span className="font-medium">{topWarning.message}</span>
+        </div>
+      )}
+
       <div ref={mainRef} className="relative flex flex-1 overflow-hidden">
         <WorkbenchCanvas />
 
         <ExamDrawer />
-
-        {/* Active Hardware Diagnostic Warning Banner */}
-        {topWarning && (
-          <div
-            className={`pointer-events-auto absolute left-1/2 top-3 z-30 flex max-w-xl -translate-x-1/2 items-center gap-2 rounded-card border px-3 py-2 text-xs shadow-lg ${
-              topWarning.severity === 'danger'
-                ? 'border-status-danger bg-chassis/95 text-status-danger'
-                : 'border-status-warning bg-chassis/95 text-status-warning'
-            }`}
-          >
-            <AlertTriangle className="h-4 w-4 shrink-0" />
-            <span className="font-medium">{topWarning.message}</span>
-          </div>
-        )}
 
         {/* Active Fault Finding Banner */}
         {activeFault && (

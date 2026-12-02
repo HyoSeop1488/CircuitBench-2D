@@ -310,7 +310,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
             <button
               type="button"
               onClick={clearFaultSession}
-              title="Dismiss active fault"
+              title="Dismiss fault & restore circuit"
               className="rounded-control border border-structural bg-chassis p-1 text-textMuted hover:text-textPrimary"
             >
               <X className="h-3.5 w-3.5" />

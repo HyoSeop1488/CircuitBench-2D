@@ -193,6 +193,28 @@ describe('Phase 5 Presets, Sandbox JSON, Guided Exam Tiers & Fault Simulator', (
     }
 
     expect(store.getState().faultsSolvedCount).toBe(ALL_FAULT_IDS.length);
+
+    // Dismissing an active fault (X button) must restore pre-fault state cleanly
+    for (const faultId of ['scope-misconfig', 'floating-gnd-clip', 'open-breadboard-pin'] as const) {
+      store.getState().loadPreset('series-rc', 'pre-wired', { seed: 311 });
+      const beforeCables = store.getState().cables.length;
+      const beforePinA = store.getState().placedComponents[0].pinA;
+      const beforeTrig = store.getState().scope.triggerLevelVolts;
+      const beforeCh2Coupling = store.getState().scope.channels[1].coupling;
+
+      store.getState().injectRandomFault({ faultId, seed: 312 });
+      expect(store.getState().activeFault?.faultId).toBe(faultId);
+
+      store.getState().clearFaultSession();
+      expect(store.getState().activeFault).toBeNull();
+      expect(store.getState().preFaultSnapshot).toBeNull();
+      expect(store.getState().cables).toHaveLength(beforeCables);
+      expect(store.getState().placedComponents[0].pinA).toBe(beforePinA);
+      expect(store.getState().scope.triggerLevelVolts).toBe(beforeTrig);
+      expect(store.getState().scope.channels[1].coupling).toBe(beforeCh2Coupling);
+      expect(store.getState().latestFrame?.warnings ?? []).toHaveLength(0);
+    }
+
     store.getState().disposeEngine();
   });
 
